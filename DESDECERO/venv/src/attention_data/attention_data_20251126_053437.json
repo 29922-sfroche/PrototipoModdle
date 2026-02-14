@@ -1,0 +1,27 @@
+{
+  "session_id": "20251126_053437",
+  "start_time": "2025-11-26T05:34:37.649076",
+  "end_time": "2025-11-26T05:34:38.679003",
+  "duration_seconds": 1.0299274921417236,
+  "duration_formatted": "0m 1s",
+  "total_frames": 0,
+  "fps_average": 0.0,
+  "attention": {
+    "avg_score": 0.0,
+    "min_score": 1.0,
+    "max_score": 0.0,
+    "concentrated_percentage": 0,
+    "low_attention_percentage": 0,
+    "severe_percentage": 0
+  },
+  "events": {
+    "total_blinks": 0,
+    "total_yawns": 0,
+    "blinks_per_minute_avg": 0.0
+  },
+  "files": {
+    "csv": "attention_data\\attention_data_20251126_053437.csv",
+    "json": "attention_data\\attention_data_20251126_053437.json",
+    "sqlite": "attention_data\\attention_data_20251126_053437.db"
+  }
+}

@@ -1,0 +1,15 @@
+# Dependencias del Sistema de Monitoreo de Atención
+# ================================================
+# Compatible con Python 3.8+
+
+# Core
+mediapipe>=0.10.0
+opencv-python>=4.8.0
+numpy>=1.24.0
+
+# Análisis de datos
+pandas>=2.0.0
+scipy>=1.5.0
+
+# Para generación de reportes (opcional)
+matplotlib>=3.7.0

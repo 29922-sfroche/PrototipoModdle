@@ -1,0 +1,395 @@
+
+-- Extensión UUID
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-----------------------------------------
+-- 1. ROLES Y USUARIOS (SIN HASH)
+-----------------------------------------
+
+DROP TABLE IF EXISTS usuarios CASCADE;
+DROP TABLE IF EXISTS roles CASCADE;
+
+CREATE TABLE roles (
+    id_rol SMALLSERIAL PRIMARY KEY,
+    nombre VARCHAR(50) UNIQUE NOT NULL,
+    descripcion TEXT
+);
+
+CREATE TABLE usuarios (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    first_name VARCHAR(100) NOT NULL,
+    last_name VARCHAR(100) NOT NULL,
+    username VARCHAR(50) UNIQUE,
+    email VARCHAR(120) UNIQUE NOT NULL,
+    password TEXT NOT NULL,         -- 🔥 CAMBIO IMPORTANTE
+    rol_id SMALLINT NOT NULL REFERENCES roles(id_rol),
+    estado VARCHAR(20) NOT NULL DEFAULT 'active',
+    ultimo_acceso TIMESTAMPTZ,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-----------------------------------------
+-- 2. CATEGORÍAS Y CURSOS
+-----------------------------------------
+
+DROP TABLE IF EXISTS categorias CASCADE;
+DROP TABLE IF EXISTS cursos CASCADE;
+
+CREATE TABLE categorias (
+    id_categoria BIGSERIAL PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    descripcion TEXT,
+    parent_id BIGINT REFERENCES categorias(id_categoria)
+);
+
+CREATE TABLE cursos (
+    id_curso UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    titulo VARCHAR(200) NOT NULL,
+    codigo VARCHAR(50),
+    descripcion TEXT,
+    categoria_id BIGINT REFERENCES categorias(id_categoria),
+    docente_id UUID REFERENCES usuarios(id),
+    imagen_url TEXT,
+    estado VARCHAR(20) NOT NULL DEFAULT 'active',
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-----------------------------------------
+-- 3. MATRÍCULAS
+-----------------------------------------
+
+DROP TABLE IF EXISTS matriculas CASCADE;
+
+CREATE TABLE matriculas (
+    id_matricula BIGSERIAL PRIMARY KEY,
+    usuario_id UUID NOT NULL REFERENCES usuarios(id),
+    curso_id UUID NOT NULL REFERENCES cursos(id_curso),
+    fecha_inscripcion TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (usuario_id, curso_id)
+);
+
+
+
+-----------------------------------------
+-- 4. PARCIALES Y ACTIVIDADES
+-----------------------------------------
+
+DROP TABLE IF EXISTS parciales CASCADE;
+DROP TABLE IF EXISTS actividades CASCADE;
+
+CREATE TABLE parciales (
+    id_parcial BIGSERIAL PRIMARY KEY,
+    curso_id UUID NOT NULL REFERENCES cursos(id_curso),
+    nombre VARCHAR(100) NOT NULL,
+    numero SMALLINT,
+    es_conjunto BOOLEAN NOT NULL DEFAULT FALSE,
+    fecha_inicio TIMESTAMPTZ,
+    fecha_fin TIMESTAMPTZ
+);
+
+CREATE TABLE actividades (
+    id_actividad BIGSERIAL PRIMARY KEY,
+    curso_id UUID NOT NULL REFERENCES cursos(id_curso),
+    parcial_id BIGINT REFERENCES parciales(id_parcial),
+    tipo VARCHAR(30) NOT NULL,
+    titulo VARCHAR(200) NOT NULL,
+    descripcion TEXT,
+    duracion_minutos INTEGER,
+    fecha_apertura TIMESTAMPTZ,
+    fecha_cierre TIMESTAMPTZ,
+    ponderacion NUMERIC(5,2),
+    creado_por UUID REFERENCES usuarios(id),
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-----------------------------------------
+-- 5. PREGUNTAS Y OPCIONES
+-----------------------------------------
+
+DROP TABLE IF EXISTS preguntas CASCADE;
+DROP TABLE IF EXISTS opciones_respuesta CASCADE;
+
+CREATE TABLE preguntas (
+    id_pregunta BIGSERIAL PRIMARY KEY,
+    actividad_id BIGINT NOT NULL REFERENCES actividades(id_actividad) ON DELETE CASCADE,
+    enunciado TEXT NOT NULL,
+    tipo VARCHAR(30) NOT NULL DEFAULT 'opcion_multiple',
+    puntaje NUMERIC(5,2) NOT NULL DEFAULT 1
+);
+
+CREATE TABLE opciones_respuesta (
+    id_opcion BIGSERIAL PRIMARY KEY,
+    pregunta_id BIGINT NOT NULL REFERENCES preguntas(id_pregunta) ON DELETE CASCADE,
+    texto TEXT NOT NULL,
+    es_correcta BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+-----------------------------------------
+-- 6. INTENTOS Y RESPUESTAS
+-----------------------------------------
+
+DROP TABLE IF EXISTS intentos_actividad CASCADE;
+DROP TABLE IF EXISTS respuestas_intento CASCADE;
+
+CREATE TABLE intentos_actividad (
+    id_intento BIGSERIAL PRIMARY KEY,
+    actividad_id BIGINT NOT NULL REFERENCES actividades(id_actividad),
+    usuario_id UUID NOT NULL REFERENCES usuarios(id),
+    fecha_inicio TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    fecha_envio TIMESTAMPTZ,
+    calificacion_total NUMERIC(5,2),
+    estado VARCHAR(20) NOT NULL DEFAULT 'en_progreso'
+);
+
+CREATE TABLE respuestas_intento (
+    id_respuesta BIGSERIAL PRIMARY KEY,
+    intento_id BIGINT NOT NULL REFERENCES intentos_actividad(id_intento) ON DELETE CASCADE,
+    pregunta_id BIGINT NOT NULL REFERENCES preguntas(id_pregunta),
+    opcion_id BIGINT REFERENCES opciones_respuesta(id_opcion),
+    respuesta_texto TEXT
+);
+
+-----------------------------------------
+-- 7. PAISAJES SONOROS
+-----------------------------------------
+
+DROP TABLE IF EXISTS paisajes_sonoros CASCADE;
+DROP TABLE IF EXISTS paisajes_sonoros_config_global CASCADE;
+
+CREATE TABLE paisajes_sonoros (
+    id_sonido BIGSERIAL PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    categoria VARCHAR(100),
+    descripcion TEXT,
+    imagen_url TEXT,
+    archivo_audio TEXT,
+    habilitado BOOLEAN NOT NULL DEFAULT TRUE,
+    habilitado_docentes BOOLEAN NOT NULL DEFAULT TRUE,
+    habilitado_estudiantes BOOLEAN NOT NULL DEFAULT TRUE,
+    permite_personalizacion_volumen BOOLEAN NOT NULL DEFAULT TRUE,
+    permite_personalizacion_intensidad BOOLEAN NOT NULL DEFAULT TRUE,
+    modo_anti_ansiedad BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE paisajes_sonoros_config_global (
+    id SMALLSERIAL PRIMARY KEY,
+    max_volumen INT NOT NULL DEFAULT 80,
+    max_intensidad INT NOT NULL DEFAULT 75,
+    permitir_personalizados BOOLEAN NOT NULL DEFAULT TRUE,
+    filtrado_frecuencias_auto BOOLEAN NOT NULL DEFAULT TRUE,
+    modo_anti_ansiedad_default BOOLEAN NOT NULL DEFAULT TRUE,
+    max_tiempo_reproduccion_min INT NOT NULL DEFAULT 180
+);
+
+-----------------------------------------
+-- 8. CONFIGURACIÓN SONORA
+-----------------------------------------
+
+DROP TABLE IF EXISTS actividad_sonido_config CASCADE;
+DROP TABLE IF EXISTS preferencias_sonoras_usuario CASCADE;
+
+CREATE TABLE actividad_sonido_config (
+    id BIGSERIAL PRIMARY KEY,
+    actividad_id BIGINT NOT NULL UNIQUE REFERENCES actividades(id_actividad) ON DELETE CASCADE,
+    sonido_id BIGINT REFERENCES paisajes_sonoros(id_sonido),
+    habilitado BOOLEAN NOT NULL DEFAULT FALSE,
+    permitir_personalizacion BOOLEAN NOT NULL DEFAULT TRUE,
+    modo_anti_ansiedad BOOLEAN NOT NULL DEFAULT TRUE,
+    volumen_inicial INT,
+    intensidad_inicial INT
+);
+
+CREATE TABLE preferencias_sonoras_usuario (
+    id BIGSERIAL PRIMARY KEY,
+    usuario_id UUID NOT NULL REFERENCES usuarios(id),
+    curso_id UUID REFERENCES cursos(id_curso),
+    actividad_id BIGINT REFERENCES actividades(id_actividad),
+    sonido_id BIGINT REFERENCES paisajes_sonoros(id_sonido),
+    volumen INT,
+    intensidad INT,
+    ultima_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-----------------------------------------
+-- 9. KV STORE
+-----------------------------------------
+
+DROP TABLE IF EXISTS kv_store_eb8d72ea CASCADE;
+
+CREATE TABLE kv_store_eb8d72ea (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL
+);
+
+-----------------------------------------
+-- 10. RESULTADOS PROCESADOS PARA LA UI
+-----------------------------------------
+
+DROP TABLE IF EXISTS resultados_estudiante CASCADE;
+
+CREATE TABLE resultados_estudiante (
+    id_resultado BIGSERIAL PRIMARY KEY,
+    
+    usuario_id UUID NOT NULL REFERENCES usuarios(id),
+    curso_id UUID NOT NULL REFERENCES cursos(id_curso),
+    actividad_id BIGINT NOT NULL REFERENCES actividades(id_actividad),
+    intento_id BIGINT NOT NULL REFERENCES intentos_actividad(id_intento),
+
+    curso_titulo VARCHAR(200) NOT NULL,
+    actividad_titulo VARCHAR(200) NOT NULL,
+
+    calificacion NUMERIC(5,2),
+    estado VARCHAR(20) NOT NULL DEFAULT 'en_progreso',
+    fecha TIMESTAMPTZ,
+
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+select * from resultados_estudiante;
+
+
+
+
+INSERT INTO roles (nombre, descripcion) VALUES
+('ADMIN', 'Administrador'),
+('TEACHER', 'Profesor'),
+('STUDENT', 'Estudiante');
+
+INSERT INTO usuarios (
+    id,
+    first_name,
+    last_name,
+    username,
+    email,
+    password,
+    rol_id,
+    estado,
+    ultimo_acceso,
+    creado_en,
+    actualizado_en
+) VALUES (
+    gen_random_uuid(),
+    'Stalin',
+    'Roche',
+    'sfroche',
+    'sfroche@espe.edu.ec',
+    '123456789',
+    1,
+    'active',
+    NOW(),
+    NOW(),
+    NOW()
+);
+
+select * from usuarios;
+select * from roles;
+
+INSERT INTO usuarios (
+    id,
+    first_name,
+    last_name,
+    username,
+    email,
+    password,
+    rol_id,
+    estado,
+    ultimo_acceso,
+    creado_en,
+    actualizado_en
+) VALUES (
+    gen_random_uuid(),
+    'Pamela',
+    'Carriel',
+    'pjcarriel',
+    'pjcarriel@espe.edu.ec',
+    '123456789',
+    1,
+    'active',
+    NOW(),
+    NOW(),
+    NOW()
+);
+
+
+INSERT INTO usuarios (
+    id,
+    first_name,
+    last_name,
+    username,
+    email,
+    password,
+    rol_id,
+    estado,
+    ultimo_acceso,
+    creado_en,
+    actualizado_en
+) VALUES (
+    gen_random_uuid(),
+    'Fabian',
+    'Cordova',
+    'fcordova',
+    'fcordova@espe.edu.ec',
+    '123456789',
+    2,
+    'active',
+    NOW(),
+    NOW(),
+    NOW()
+);
+
+
+INSERT INTO usuarios (
+    id,
+    first_name,
+    last_name,
+    username,
+    email,
+    password,
+    rol_id,
+    estado,
+    ultimo_acceso,
+    creado_en,
+    actualizado_en
+) VALUES (
+    gen_random_uuid(),
+    'Jesabel',
+    'Mier',
+    'jmier',
+    'jmier@espe.edu.ec',
+    '123456789',
+    3,
+    'active',
+    NOW(),
+    NOW(),
+    NOW()
+);
+
+
+select * from usuarios;
+select * from categorias;
+select * from cursos;
+select * from actividades;
+select * from preguntas;
+select * from matriculas;
+select * from paisajes_sonoros;
+select * from intentos_actividad;
+select * from respuestas_intento;
+
+
+ALTER TABLE actividades
+ADD COLUMN banco_preguntas_url TEXT;
+
+
+ALTER TABLE actividades
+ADD COLUMN sonido_habilitado BOOLEAN NOT NULL DEFAULT FALSE;
+
+
+select 
+  a.id_actividad,
+  a.titulo,
+  c.titulo as curso
+from actividades a
+left join cursos c on c.id_curso = a.curso_id;
+

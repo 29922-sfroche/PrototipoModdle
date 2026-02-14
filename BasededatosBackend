@@ -1,0 +1,54 @@
+-- Tabla de sesiones de atención (una por examen)
+create table if not exists attention_sessions (
+    session_id uuid primary key default gen_random_uuid(),
+
+    student_id uuid not null,
+    exam_id uuid null,
+
+    start_time timestamptz not null default now(),
+    end_time timestamptz null,
+    duration_seconds numeric null,
+
+    avg_attention_score numeric null,          -- 0-100
+    concentrated_pct numeric null,            -- %
+    low_attention_pct numeric null,           -- %
+    severe_pct numeric null,                  -- %
+
+    total_blinks int default 0,
+    total_yawns int default 0,
+
+    status text not null default 'running'    -- running | finished
+);
+
+-- Tabla de frames procesados
+create table if not exists attention_frames (
+    id bigserial primary key,
+    session_id uuid references attention_sessions(session_id) on delete cascade,
+
+    frame_number int not null,
+    timestamp_seconds numeric not null,       -- tiempo del examen (segundos)
+
+    -- Clasificación
+    attention_score numeric,                  -- 0-100
+    attention_level text,                     -- 'concentrado', 'baja_atencion', 'desconcentracion_severa'
+    is_concentrated boolean,
+
+    -- Métricas
+    ear_avg numeric,
+    perclos numeric,
+    blinks_per_minute numeric,
+
+    head_yaw numeric,
+    head_pitch numeric,
+
+    gaze_focus_ratio numeric,
+    gaze_dispersion numeric,
+
+    mar numeric,
+    is_blink boolean,
+    is_yawn boolean
+);
+
+create index if not exists idx_attention_frames_session
+    on attention_frames(session_id);
+
